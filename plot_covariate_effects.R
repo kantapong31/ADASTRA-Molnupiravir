@@ -15,22 +15,22 @@ qsum <- function(df, probs = c(0.025, 0.5, 0.975)) {
 # 1) Extract posterior draws ---------------------------------------------------------
 # Slope
 slope_draws <- rstan::extract(out, "slope_coefs")$slope_coefs |> as.data.frame()
-colnames(slope_draws) <- colnames(stan_inputs[[1]]$X_slope[[1]])
-slope_draws <- slope_draws %>% mutate(Sitela008 = Sitela008 - Siteth001)
-slope_draws <- slope_draws %>% mutate(Siteth001 = -Siteth001)
-slope_draws <- slope_draws %>% rename(Sitebr003 = Siteth001)
+colnames(slope_draws) <- colnames(stan_inputs[[1]][["cov_matrices"]][["X_slope"]][[1]])
+# slope_draws <- slope_draws %>% mutate(Sitela008 = Sitela008 - Siteth001)
+# slope_draws <- slope_draws %>% mutate(Siteth001 = -Siteth001)
+# slope_draws <- slope_draws %>% rename(Sitebr003 = Siteth001)
 slope_summary <- qsum(slope_draws) |> mutate(type = "Slope")
 slope_summary
 # Intercept
 int_draws <- rstan::extract(out, "intercept_coefs")$intercept_coefs |> as.data.frame()
-colnames(int_draws) <- colnames(stan_inputs[[1]]$X_int[[1]])
-int_draws <- int_draws %>% mutate(Sitela008 = Sitela008 - Siteth001)
-int_draws <- int_draws %>% mutate(Siteth001 = -Siteth001)
-int_draws <- int_draws %>% rename(Sitebr003 = Siteth001)
+colnames(int_draws) <- colnames(stan_inputs[[1]][["cov_matrices"]][["X_int"]][[1]])
+# int_draws <- int_draws %>% mutate(Sitela008 = Sitela008 - Siteth001)
+# int_draws <- int_draws %>% mutate(Siteth001 = -Siteth001)
+# int_draws <- int_draws %>% rename(Sitebr003 = Siteth001)
 int_summary <- qsum(int_draws) |> mutate(type = "Intercept")
 int_summary
 # 2) Back-transform age effect (SD-wise -> per +10 years) ----------------------------
-sd_age <- molpax_dat_analysis$SD_age[1]
+sd_age <- adastra_dat_analysis$SD_age[1]
 int_summary <- int_summary |>
   mutate(across(c(Low, Med, Up), ~ ifelse(cov == "Age_scaled", . * 10 / sd_age, .)))
 
@@ -56,13 +56,13 @@ coefs_summary <- bind_rows(slope_summary, int_summary) |>
 # 4) Optional: relabel covariates for nicer display ---------------------------------
 label_map <- c(
   Age_scaled = "Age (+10 years)",
-  VaccinatedYes  = "Vaccine status (yes vs no)",
-  Symptom_onset = "Symptom day (+1)",
+  vaccineYes  = "Vaccine status (yes vs no)",
+  symptomDay = "Symptom day (+1)",
   Study_time = "Study time (study-centered)",
-  #fluTypeB   = "Influenza B (vs A)",
+  fluTypeB   = "Influenza B (vs A)",
   SexMale = "Sex (male vs female)",
   Sitela008 = "Site: Laos (vs Thailand)",
-  Sitebr003 = "Site: Brazil (vs Thailand)"
+  Sitenp003 = "Site: Nepal (vs Thailand)"
 )
 coefs_summary <- coefs_summary |>
   mutate(cov = forcats::fct_relabel(cov, ~ label_map[.x] %||% .x))
@@ -107,7 +107,7 @@ G_combined <- ggarrange(G_cov2, G_cov1,
           align = "v")
 G_combined
 
-plot_name <- here("Plots", intervention, paste0("covariate_effects.png"))
+plot_name <- here("Plots", paste0("covariate_effects.png"))
 png(plot_name, width = 8, height = 8, units = "in", res = 350)
 print(G_combined)
 dev.off()
