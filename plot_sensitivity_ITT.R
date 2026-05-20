@@ -1,4 +1,4 @@
-intervention = 'Final'
+intervention = 'Molnupiravir'
 ref_arm = 'No Study Drug'
 
 ref_code <- ifelse(ref_arm == "No Study Drug", "NSD", ref_arm)
@@ -101,7 +101,7 @@ G <- ggplot(effect_ests_plots,
          legend.title = element_text(face = "bold"))
 G
 
-plot_name <- here("Plots", intervention, paste0( "sensitivity_trt_effect.png"))
+plot_name <- here("Plots", paste0( "sensitivity_trt_effect.png"))
 png(plot_name, width = 8, height = 6, units = "in", res = 350)
 G
 dev.off()
