@@ -86,7 +86,7 @@ A <-  ggplot(effect_ests_plots,  aes(x = Trt, y = med, col = fluType, group = fl
 
 A 
 
-plot_name <- here("Plots", intervention, paste0(intervention,  "_mITT_", mITT_threshold, "_esimated_effect_vs_by_type.png"))
+plot_name <- here("Plots", paste0(intervention,  "_mITT_", mITT_threshold, "_esimated_effect_vs_by_type.png"))
 
 png(plot_name, width = 8, height = 6, unit = 'in', res = 350)
 A
