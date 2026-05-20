@@ -785,31 +785,50 @@ plot_swab_pair_boxplots <- function(adastra_dat_pairs){
 
 
 
-plot_vl_box <- function(dataplot, trt_colors, trt_order = NULL){
+plot_vl_box <- function(dataplot, trt_colors, fluType = F, trt_order = NULL){
   dataplot <- dataplot %>%
     distinct(ID, Timepoint_ID, daily_VL, .keep_all = T) %>%
     filter(Timepoint_ID <= 5) 
-
+  
   if(!is.null(trt_order)) {
     dataplot$Trt <- factor(dataplot$Trt, levels = trt_order)
   } else {
     dataplot$Trt <- factor(dataplot$Trt)
   }
   
+  dataplot$fluType <- as.factor(dataplot$fluType)
+  levels(dataplot$fluType) <- paste0("Influenza ", levels(dataplot$fluType))
+  
   dataplot$Timepoint_ID <- as.factor(dataplot$Timepoint_ID)
   
-  med_log10_cens_vl <-  dataplot %>%
-    distinct(Plate, .keep_all = T) %>%
-    summarise(med_log10_cens_vl = median(log10_cens_vl, na.rm = T))
-  
-  dataplot_median <- dataplot %>%
-    group_by(Trt, Timepoint_ID) %>%
-    summarise(median_VL = median(daily_VL), .groups = 'drop');
-  f_tab <- dataplot %>%
-    distinct(ID, Trt) %>%
-    group_by(Trt) %>%
-    summarise(n = n()) %>%
-    as.data.frame()
+  if(fluType){
+    med_log10_cens_vl <-  dataplot %>%
+      distinct(Plate, .keep_all = T) %>%
+      group_by(fluType) %>%
+      summarise(med_log10_cens_vl = median(log10_cens_vl, na.rm = T)) #%>% pull(med_log10_cens_vl)
+    
+    dataplot_median <- dataplot %>%
+      group_by(Trt, Timepoint_ID, fluType) %>%
+      summarise(median_VL = median(daily_VL), .groups = 'drop');
+    f_tab <- dataplot %>%
+      distinct(ID, Trt, fluType) %>%
+      group_by(Trt, fluType) %>%
+      summarise(n = n()) %>%
+      as.data.frame()
+  } else {
+    med_log10_cens_vl <-  dataplot %>%
+      distinct(Plate, .keep_all = T) %>%
+      summarise(med_log10_cens_vl = median(log10_cens_vl, na.rm = T))
+    
+    dataplot_median <- dataplot %>%
+      group_by(Trt, Timepoint_ID) %>%
+      summarise(median_VL = median(daily_VL), .groups = 'drop');
+    f_tab <- dataplot %>%
+      distinct(ID, Trt) %>%
+      group_by(Trt) %>%
+      summarise(n = n()) %>%
+      as.data.frame()
+  }
   
   f_tab$lab <- paste0("n = ", f_tab$n)
   
@@ -851,6 +870,7 @@ plot_vl_box <- function(dataplot, trt_colors, trt_order = NULL){
               hjust = 1, vjust = 1) +
     ggtitle("Viral density dynamics") 
   
+  if(fluType){G <- G +  facet_grid(fluType~Trt)} else {G <- G +  facet_grid(.~Trt)}
   G
 }
 
