@@ -49,7 +49,7 @@ my_probs = c(0.025, 0.1, .5, .9, .975)
 source('functions.R')
 trt_colors = get_trt_colors()
 interim_version <- 6
-trt_order <-  c("Baloxavir", "Favipiravir", "Oseltamivir", "No Study Drug")
+trt_order <-  c("Molnupiravir", "Baloxavir", "No Study Drug")
 ```
 
 ## *Load data*
@@ -57,7 +57,7 @@ trt_order <-  c("Baloxavir", "Favipiravir", "Oseltamivir", "No Study Drug")
 *Set up analysis*
 
 ```{r load_data}
-intervention = 'Final'
+intervention = 'Molnupiravir'
 
 ref_arm = 'No Study Drug' # Success/futility
 #ref_arm = 'Baloxavir' # Non-inferiority
@@ -71,15 +71,14 @@ if (ref_arm == 'No Study Drug') {
 }
 
 mITT_threshold <- 250
-use_threshold = F
+use_threshold = T
 ```
 
 ```{r define_population}
 #| echo: false
 # set as file with relevant dataset
-f_name = "Analysis_Data/Final_analysis.csv"
+f_name = "Analysis_Data/Molnupiravir_analysis.csv"
 adastra_dat = read.csv(f_name)
-adastra_dat <- adastra_dat %>% filter(Trt != 'Molnupiravir')
 adastra_dat$Rand_date = as.POSIXct(adastra_dat$Rand_date)
 adastra_dat$censor <- as.factor(adastra_dat$censor)
 trt_intervention = unique(adastra_dat$Trt)
@@ -119,19 +118,19 @@ timeline
 ```
 
 ```{r}
-plot_name <- here("Plots", intervention, paste0("timeline.png"))
+plot_name <- here("Plots", paste0("timeline.png"))
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(timeline)
 dev.off()
 ```
 
 ```{r mITT_plot}
-mITT_plot <- plot_mITT(adastra_dat)
+mITT_plot <- plot_mITT(adastra_dat, start_dt = '2024-12-01')
 mITT_plot
 ```
 
 ```{r}
-plot_name <- here("Plots", intervention, paste0("mITT_per_symptomOnset.png"))
+plot_name <- here("Plots", paste0("mITT_per_symptomOnset.png"))
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(mITT_plot)
 dev.off()
@@ -277,7 +276,7 @@ G_baseline_vl
 ```
 
 ```{r}
-plot_name <- here("Plots", intervention, paste0("baseline_vl_fluType.png"))
+plot_name <- here("Plots", paste0("baseline_vl_fluType.png"))
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(G_baseline_vl)
 dev.off()
@@ -303,120 +302,6 @@ Baseline_data %>%
   )
 ```
 
-## Left-Right Swab Difference
-
-```{r}
-# Investigate left-right diff
-
-# Some Location names are wrong need fix
-adastra_dat_swab_analysis <- adastra_dat_analysis %>%
-  mutate(
-    Location = str_trim(Location),
-    # Fix TSL into TLS
-    Location = str_replace(Location, "^TSL", "TLS"),
-    # Remove hyphen variants (TSL-1 into TLS1, RTS-1 into RTS1)
-    Location = str_replace(Location, "-", ""),
-    # Remove stray "-" rows
-    Location = ifelse(Location == "", NA, Location)
-  )
-
-adastra_dat_swab_analysis <- adastra_dat_swab_analysis %>%
-  mutate(
-    replicate = case_when(
-      Location %in% c("TLS1", "RTS1") ~ 1,
-      Location %in% c("TLS2", "RTS2") ~ 2,
-      Location %in% c("TLS",  "RTS")  ~ 1,  # follow-up only one swab pair
-      TRUE ~ NA_real_
-    ),
-    swab_side = case_when(
-      grepl("^TLS", Location) ~ "TLS",
-      grepl("^RTS", Location) ~ "RTS",
-      TRUE ~ NA_character_
-    )
-  )
-```
-
-```{r}
-# Only take swabs that have been labeled
-adastra_dat_pairs <- adastra_dat_swab_analysis %>%
-  filter(swab_side %in% c("TLS", "RTS")) %>%
-  select(ID, Timepoint_ID, replicate, swab_side, log10_viral_load)
-
-# Want only exactly one TLS and RTS in each ID, Timepoint_ID, replicate
-adastra_dat_pairs <- adastra_dat_pairs %>%
-  group_by(ID, Timepoint_ID, replicate) %>%
-  filter(n_distinct(swab_side) == 2, sum(swab_side == "TLS") == 1, sum(swab_side == "RTS") == 1) %>%
-  ungroup()
-
-adastra_dat_diff <- adastra_dat_pairs %>%
-  pivot_wider(names_from = swab_side, values_from = log10_viral_load) %>% mutate(diff_TLS_minus_RTS = TLS - RTS, 
-          abs_diff = abs(diff_TLS_minus_RTS),
-          mean_vl = (TLS + RTS) / 2)
-```
-
-```{r}
-plot_name <- here("Plots", intervention, paste0("mITT_per_symptomOnset.png"))
-png(plot_name, width = 8, height = 6, units = "in", res = 600)
-print(mITT_plot)
-dev.off()
-```
-
-```{r}
-box_lr_swab <- plot_swab_lr_boxplot(adastra_dat_pairs)
-box_lr_swab
-```
-
-```{r}
-plot_name <- here("Plots", intervention, paste0("box_lr_swab.png"))
-png(plot_name, width = 8, height = 6, units = "in", res = 600)
-print(box_lr_swab)
-dev.off()
-```
-
-```{r}
-ggplot(adastra_dat_diff, aes(x = diff_TLS_minus_RTS)) +
-  geom_histogram(bins = 30, color = "black", fill = "skyblue") +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "red") +
-  theme_bw(base_size = 14) +
-  labs(
-    x = "Right - Left (log10 viral load)",
-    y = "Count",
-    title = "Distribution of paired swab differences"
-  )
-```
-
-```{r}
-adastra_dat_pairs$swab_side <- factor(adastra_dat_pairs$swab_side, , levels = c("TLS", "RTS"))
-
-fit_side <- lmer(
-  log10_viral_load ~ swab_side + Timepoint_ID + (1 | ID), 
-  data = adastra_dat_pairs
-)
-
-summary(fit_side)
-```
-
-```{r}
-adastra_dat_pairs <- adastra_dat_pairs %>%
-  group_by(ID, Timepoint_ID, replicate) %>%
-  mutate(
-    swab_hl = if_else(
-      row_number() == order(-log10_viral_load, row_number())[1],
-      "High",
-      "Low"
-    )
-  ) %>%
-  ungroup() %>%
-  mutate(swab_hl = factor(swab_hl, levels = c("Low", "High")))
-
-fit_hl <- lmer(
-  log10_viral_load ~ swab_hl + Timepoint_ID + (1 | ID), 
-  data = adastra_dat_pairs
-)
-
-summary(fit_hl)
-```
-
 ## Viral load dynamics
 
 ```{r, warning=F}
@@ -425,7 +310,7 @@ box_vl_flutype
 ```
 
 ```{r}
-plot_name <- here("Plots", intervention, paste0("box_vl_fluType.png"))
+plot_name <- here("Plots", paste0("box_vl_fluType.png"))
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(box_vl_flutype)
 dev.off()
@@ -437,7 +322,7 @@ box_vl
 ```
 
 ```{r}
-plot_name <- here("Plots", intervention, paste0("box_vl.png"))
+plot_name <- here("Plots", paste0("box_vl.png"))
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(box_vl)
 dev.off()
@@ -462,7 +347,12 @@ covs_full=c(covs_base)
 
 stan_inputs <- list()
 
-trt_formulas <- c("~ Trt")#, "~ Trt*fluType")
+trt_formulas <- c("~ Trt")
+
+if (ref_arm == "No Study Drug" && use_threshold) {
+trt_formulas <- c("~ Trt", "~ Trt*fluType")
+}
+
 for(i in 1:length(trt_formulas)){
   stan_inputs[[i]] = 
     make_stan_inputs(input_data_fit = adastra_dat_analysis,
@@ -478,6 +368,18 @@ for(i in 1:length(trt_formulas)){
         stan_inputs[[i]]$Treatment_matrix <- stan_inputs[[i]]$Treatment_matrix[,to_delete[!flag]]
     }
 }
+```
+
+```{r}
+# Swab count per ID
+swab_counts <- adastra_dat_analysis %>%
+  count(ID, name = "num_rows")
+
+swab_mapping <- swab_counts %>%
+  count(num_rows, name = "num_IDs") %>%
+  arrange(num_rows)
+
+swab_mapping
 ```
 
 ```{r setup_models}
@@ -618,7 +520,7 @@ Half_life_dat <- Half_life_dat %>%
 
 write.csv(
   Half_life_dat,
-  "D:/baloxavir-favipiravir-oseltamivir-adastra/Analysis_Data/Half_life_dat_ITT.csv",
+  paste0(here(), "/Analysis_Data/Half_life_dat_ITT.csv"),
   row.names = FALSE
 )
 ```
@@ -650,7 +552,7 @@ G_hl_flutype
 ```
 
 ```{r}
-plot_name <- here("Plots", intervention, paste0("hl_fluType.png"))
+plot_name <- here("Plots", paste0("hl_fluType.png"))
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(G_hl_flutype)
 dev.off()
@@ -665,7 +567,7 @@ G2
 
 ```{r}
 if(ref_arm == "No Study Drug"){
-  plot_name <- here("Plots", intervention, paste0("mITT_", mITT_threshold, "_esimated_effect_vs_nsd.png"))
+  plot_name <- here("Plots", paste0("mITT_", mITT_threshold, "_esimated_effect_vs_nsd.png"))
 
 png(plot_name, width = 12, height = 6, units = "in", res = 600)
 grid.arrange(G_hl, G2, ncol = 2)
@@ -675,7 +577,7 @@ dev.off()
 
 ```{r esimated_effect_vs_positive_arm}
 if(ref_arm != "No Study Drug"){
-  plot_name <- here("Plots", intervention, paste0("mITT_", mITT_threshold, "_esimated_effect_vs_positive_arm.png"))
+  plot_name <- here("Plots", paste0("mITT_", mITT_threshold, "_esimated_effect_vs_positive_arm.png"))
 
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(G2) 
