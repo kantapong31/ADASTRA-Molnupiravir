@@ -1,6 +1,6 @@
 ---
 title: "Symptom analysis AD ASTRA"
-author: "James Watson and Phrutsamon Wongnak"
+author: "James Watson and Kantapong Kotchum"
 format: pdf
 editor: visual
 ---
