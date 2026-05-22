@@ -44,12 +44,11 @@ rstan_options(auto_write = TRUE)
 Dmax = 5.5 # Number of days to analyze samples
 RUN_MODELS = T # True if want to run stan models
 add_epoch = F # if using non-concurrent controls
+nperiod <- 10 #10 # for temporal random effects (10 too short)
 
 my_probs = c(0.025, 0.1, .5, .9, .975)
 source('functions.R')
 trt_colors = get_trt_colors()
-interim_version <- 6
-trt_order <-  c("Molnupiravir", "Baloxavir", "No Study Drug")
 ```
 
 ## *Load data*
@@ -58,10 +57,16 @@ trt_order <-  c("Molnupiravir", "Baloxavir", "No Study Drug")
 
 ```{r load_data}
 intervention = 'Molnupiravir'
+intervention = 'Unblinded_meta' # if doing meta-analysis
 
 ref_arm = 'No Study Drug' # Success/futility
 #ref_arm = 'Baloxavir' # Non-inferiority
 
+if (intervention == 'Molnupiravir') {
+  trt_order <-  c("Molnupiravir", "Baloxavir", "No Study Drug")
+} else {
+  trt_order <-  c("Baloxavir", "Favipiravir", "Oseltamivir", "Molnupiravir", "No Study Drug")
+}
 # depending on comparison with no study drug or positive control
 # will be used when plotting treatment efficacy CI wrt reference arm
 if (ref_arm == 'No Study Drug') {
@@ -77,7 +82,7 @@ use_threshold = T
 ```{r define_population}
 #| echo: false
 # set as file with relevant dataset
-f_name = "Analysis_Data/Molnupiravir_analysis.csv"
+f_name = paste0("Analysis_Data/", intervention, "_analysis.csv")
 adastra_dat = read.csv(f_name)
 adastra_dat$Rand_date = as.POSIXct(adastra_dat$Rand_date)
 adastra_dat$censor <- as.factor(adastra_dat$censor)
@@ -185,6 +190,16 @@ adastra_dat = adastra_dat %>% group_by(ID, Timepoint_ID) %>%
 ```{r base_vl_plot}
 base_vl_plot <-  plot_vl_base(adastra_dat, fluType = T) 
 base_vl_plot
+```
+
+```{r}
+if (intervention == 'Unblinded_meta') {
+  # Prepare for temporal random effect
+  quant <- quantile(Baseline_data$Rand_date, seq(0,1,1/nperiod))
+  
+  adastra_dat <- adastra_dat %>% 
+    mutate(period_id = cut(Rand_date, breaks = quant, include.lowest = TRUE, labels = FALSE))
+}
 ```
 
 ### For all analyses
@@ -302,6 +317,92 @@ Baseline_data %>%
   )
 ```
 
+## Left-Right Swab Difference
+
+```{r}
+# Investigate left-right diff
+
+# Some Location names are wrong need fix
+adastra_dat_swab_analysis <- adastra_dat_analysis %>%
+  mutate(
+    Location = str_trim(Location),
+    # Fix TSL into TLS
+    Location = str_replace(Location, "^TSL", "TLS"),
+    # Remove hyphen variants (TSL-1 into TLS1, RTS-1 into RTS1)
+    Location = str_replace(Location, "-", ""),
+    # Remove stray "-" rows
+    Location = ifelse(Location == "", NA, Location)
+  )
+
+adastra_dat_swab_analysis <- adastra_dat_swab_analysis %>%
+  mutate(
+    replicate = case_when(
+      Location %in% c("TLS1", "RTS1") ~ 1,
+      Location %in% c("TLS2", "RTS2") ~ 2,
+      Location %in% c("TLS",  "RTS")  ~ 1,  # follow-up only one swab pair
+      TRUE ~ NA_real_
+    ),
+    swab_side = case_when(
+      grepl("^TLS", Location) ~ "TLS",
+      grepl("^RTS", Location) ~ "RTS",
+      TRUE ~ NA_character_
+    )
+  )
+```
+
+```{r}
+# Only take swabs that have been labeled
+adastra_dat_pairs <- adastra_dat_swab_analysis %>%
+  filter(swab_side %in% c("TLS", "RTS")) %>%
+  select(ID, Timepoint_ID, replicate, swab_side, log10_viral_load)
+
+# Want only exactly one TLS and RTS in each ID, Timepoint_ID, replicate
+adastra_dat_pairs <- adastra_dat_pairs %>%
+  group_by(ID, Timepoint_ID, replicate) %>%
+  filter(n_distinct(swab_side) == 2, sum(swab_side == "TLS") == 1, sum(swab_side == "RTS") == 1) %>%
+  ungroup()
+
+adastra_dat_diff <- adastra_dat_pairs %>%
+  pivot_wider(names_from = swab_side, values_from = log10_viral_load) %>% mutate(diff_TLS_minus_RTS = TLS - RTS, 
+          abs_diff = abs(diff_TLS_minus_RTS),
+          mean_vl = (TLS + RTS) / 2)
+```
+
+```{r}
+box_lr_swab <- plot_swab_lr_boxplot(adastra_dat_pairs)
+box_lr_swab
+```
+
+```{r}
+plot_name <- here("Plots", paste0("box_lr_swab.png"))
+png(plot_name, width = 8, height = 6, units = "in", res = 600)
+print(box_lr_swab)
+dev.off()
+```
+
+```{r}
+ggplot(adastra_dat_diff, aes(x = diff_TLS_minus_RTS)) +
+  geom_histogram(bins = 30, color = "black", fill = "skyblue") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "red") +
+  theme_bw(base_size = 14) +
+  labs(
+    x = "Right - Left (log10 viral load)",
+    y = "Count",
+    title = "Distribution of paired swab differences"
+  )
+```
+
+```{r}
+adastra_dat_pairs$swab_side <- factor(adastra_dat_pairs$swab_side, , levels = c("TLS", "RTS"))
+
+fit_side <- lmer(
+  log10_viral_load ~ swab_side + Timepoint_ID + (1 | ID), 
+  data = adastra_dat_pairs
+)
+
+summary(fit_side)
+```
+
 ## Viral load dynamics
 
 ```{r, warning=F}
@@ -328,6 +429,18 @@ print(box_vl)
 dev.off()
 ```
 
+```{r}
+median_vl_cens <- adastra_dat_analysis %>%
+  distinct(ID, Timepoint_ID, daily_VL, .keep_all = T) %>%
+  filter(Timepoint_ID <= 5)
+
+med_log10_cens_vl <- median_vl_cens %>%
+      distinct(Plate, .keep_all = T) %>%
+      summarise(med_log10_cens_vl = median(log10_cens_vl, na.rm = T))
+
+10^med_log10_cens_vl
+```
+
 ## *Fit models*
 
 ```{r}
@@ -341,15 +454,19 @@ writeLines(sprintf('Analysis dataset contains %s patients and %s datapoints (%s 
                    sum(adastra_dat_analysis$CT<40),
                    round(100*mean(adastra_dat_analysis$CT<40))))
 
+if(!intervention %in% c('Unblinded_meta', 'interim_all', "interim_unblinded")){
 # Vaccine, Symptom Day, Study_time, Site, Sex, FluA-B, Age
 covs_base = c('symptomDay','fluType', 'Study_time', 'Age_scaled', 'vaccine', 'Site', 'Sex')
+} else {
+  covs_base = c('symptomDay','fluType', 'Age_scaled', 'vaccine', 'Site', 'Sex')
+}
 covs_full=c(covs_base)
 
 stan_inputs <- list()
 
 trt_formulas <- c("~ Trt")
 
-if (ref_arm == "No Study Drug" && use_threshold) {
+if (ref_arm == "No Study Drug" && use_threshold && !intervention %in% c('Unblinded_meta', 'interim_all', "interim_unblinded")) {
 trt_formulas <- c("~ Trt", "~ Trt*fluType")
 }
 
@@ -367,6 +484,10 @@ for(i in 1:length(trt_formulas)){
         flag <- grepl("fluType", to_delete) & (! grepl("Trt", to_delete))
         stan_inputs[[i]]$Treatment_matrix <- stan_inputs[[i]]$Treatment_matrix[,to_delete[!flag]]
     }
+  if (intervention %in% c('Unblinded_meta', 'interim_all', "interim_unblinded")) {
+  stan_inputs[[i]]$analysis_data_stan$period_id <- adastra_dat_analysis$period_id
+  stan_inputs[[i]]$analysis_data_stan$n_period <- nperiod
+  }
 }
 ```
 
@@ -383,9 +504,10 @@ swab_mapping
 ```
 
 ```{r setup_models}
-all_mods = list.files('Stan_models',full.names = TRUE,pattern = '*stan')
+if(!intervention %in% c('Unblinded_meta', 'interim_all', 'interim_unblinded')){
+  mods = 'Stan_models/Linear_model_RNaseP.stan'} else {mods = 'Stan_models/Linear_model_temporal_RE.stan'}
 
-model_settings = expand.grid(mod = all_mods[2], # LinearRNaseP stan
+model_settings = expand.grid(mod = mods, # LinearRNaseP stan or Linear_Temporal_RE
                              prior = 1,
                              cov_matrices = 1,
                              trt_formulas = seq_len(length(stan_inputs)))
@@ -482,7 +604,11 @@ print(diagnostics)
 
 ```{r traceplots}
 # Plot the traceplot
-traceplot(out, pars = "trt_effect", inc_warmup = FALSE)
+traceplot(out, pars = "trt_effect", inc_warmup = TRUE)
+```
+
+```{r}
+#names(out)
 ```
 
 ## Plot half-life
@@ -578,6 +704,16 @@ dev.off()
 ```{r esimated_effect_vs_positive_arm}
 if(ref_arm != "No Study Drug"){
   plot_name <- here("Plots", paste0("mITT_", mITT_threshold, "_esimated_effect_vs_positive_arm.png"))
+
+png(plot_name, width = 8, height = 6, units = "in", res = 600)
+print(G2) 
+dev.off()
+}
+```
+
+```{r esimated_effect_meta_analysis}
+if(intervention == 'Unblinded_meta'){
+  plot_name <- here("Plots", paste0("mITT_", mITT_threshold, "_esimated_effect_unblinded_meta.png"))
 
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(G2) 
