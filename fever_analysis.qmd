@@ -27,7 +27,7 @@ source("functions.R")
 ## Setup the analysis
 
 ```{r}
-intervention = 'Final'; 
+intervention = 'Molnupiravir'; 
 ref_arm = 'No Study Drug'
 
 threshold <- 37
@@ -103,6 +103,7 @@ table(adastra_dat$Fever_Baseline, adastra_dat$Trt)
 temp_dat_for_plot <- cal_fever_clearance(temp_dat, threshold, window_clear)
 summary_temp_values = temp_dat_for_plot %>% distinct(Label, .keep_all = T)
 
+table(summary_temp_values$Fever_Baseline, summary_temp_values$Trt)
 # temp_dat_for_plot$Trt <- as.factor(temp_dat_for_plot$Trt)
 # temp_dat_for_plot$Trt <- factor(temp_dat_for_plot$Trt, levels = c(ref_arm, trts))
 ```
@@ -114,7 +115,7 @@ temp_dat_for_plot %>% filter(temp>35) %>% ggplot(aes(x=Time, y = temp, colour = 
 ```
 
 ```{r}
-trt_order <-  c("Baloxavir", "Favipiravir", "Oseltamivir", "No Study Drug")
+trt_order <-  c("Molnupiravir", "Baloxavir", "No Study Drug")
 
 summary_temp_values <- summary_temp_values %>%
                        mutate(Trt = factor(Trt, levels = trt_order))
@@ -144,6 +145,38 @@ hr_tab <- as.data.frame(hr_tab) %>%
   )
 
 hr_tab
+```
+
+```{r}
+# Pairwise log-rank p-value
+pairwise_survdiff(Surv(clearance_time, clearance_time_cens) ~ Trt, data = summary_temp_values)
+```
+
+```{r}
+rmean_table <- summary(fit)$table %>% as.data.frame()
+rmean_table$strata <- row.names(rmean_table)
+rmean_table %>%
+  mutate(ci95_up = rmean + 1.96*`se(rmean)`,
+         ci95_low = rmean - 1.96*`se(rmean)`,
+         lab = paste0(round(rmean,2), " days [95%CI: ", round(ci95_low,2), " to ", round(ci95_up,2), " days]")) %>% select(strata, lab)
+```
+
+```{r}
+# Compute absolute mean difference between treatment (in hours)
+# Extract reference mean
+ref_mean <- rmean_table %>%
+  filter(strata == paste0("Trt=", ref_arm)) %>%
+  pull(rmean)
+
+# Compute mean reduction
+mean_diff_table <- rmean_table %>%
+  filter(strata != paste0("Trt=", ref_arm)) %>%
+  mutate(
+    mean_reduction_days = ref_mean - rmean,
+    mean_reduction_hours = mean_reduction_days * 24
+  )
+
+mean_diff_table %>% select(strata, mean_reduction_days, mean_reduction_hours)
 ```
 
 ```{r}
@@ -185,7 +218,7 @@ cols <- as.character(cols)
 
 ```{r fever_clearance}
 survplot_fever <- survminer::ggsurvplot(fit,pval=F,
-                                  risk.table = T,
+                                  risk.table = "nrisk_cumcensor",
                                   risk.table.y.text=F,
                                   palette = cols,
                                   ggtheme = theme_bw(base_size = 16),
@@ -223,7 +256,7 @@ survplot_fever
 ```
 
 ```{r}
-fname <- paste0(here("Plots", intervention, "Temp_surv_plot.pdf"))
+fname <- paste0(here("Plots", "Temp_surv_plot.pdf"))
 
 pdf(fname, width = 6, height = 6)
 print(survplot_fever, newpage = F)
@@ -274,7 +307,7 @@ grob2 <- arrangeGrob(survplot_sympt$plot, survplot_sympt$table, ncol = 1, height
 ```
 
 ```{r}
-fname <- paste0(here("Plots", intervention, "fever_symptom_surv_plot_28days.pdf"))
+fname <- paste0(here("Plots", "fever_symptom_surv_plot_28days.pdf"))
 
 pdf(fname, width = 13, height = 7)
 print(ggarrange(grob1, grob2, ncol = 2, nrow = 1))
@@ -282,7 +315,7 @@ dev.off()
 ```
 
 ```{r}
-fname <- paste0(here("Plots", intervention, "fever_symptom_surv_plot_28days.png"))
+fname <- paste0(here("Plots", "fever_symptom_surv_plot_28days.png"))
 
 png(fname, width = 13, height = 7, unit = 'in', res = 350)
 print(ggarrange(grob1, grob2, ncol = 2, nrow = 1))
