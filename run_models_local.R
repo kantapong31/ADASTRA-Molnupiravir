@@ -50,7 +50,37 @@ for(i in 1:nrow(model_settings)){
   
   
   # sample posterior
-  out = sampling(mod, 
+  if (args[1] == "Unblinded_meta") {
+    init_fun <- function(chain_id = 1) {
+      init <- list(
+        sigma_logvl = 1,
+        sigmasq_u = c(0.8, 0.5),
+        period_rand_sd = 0.1,
+        t_dof = 5,
+        alpha_0 = 5,
+        beta_0 = -0.5,
+        gamma_rnasep = 0,
+        trt_effect = rep(0, analysis_data_stan$K_trt - 1),
+        slope_coefs = rep(0, analysis_data_stan$K_cov_slope),
+        intercept_coefs = rep(0, analysis_data_stan$K_cov_intercept),
+        period_rand = rep(0, analysis_data_stan$n_period - 1)
+      )
+      init
+    }
+    out = sampling(mod, 
+                   init = init_fun,
+                   data=c(analysis_data_stan,
+                          all_priors[[model_settings$prior[i]]]),
+                   iter=model_settings$Niter[i],
+                   chain=model_settings$Nchain[i],
+                   thin=model_settings$Nthin[i],
+                   warmup=model_settings$Nwarmup[i],
+                   save_warmup = FALSE,
+                   seed=i,
+                   pars=c('L_Omega','theta_rand','g_controls','tau_controls','g_unk','tau_unk'), # we don't save this as it takes up lots of memory!
+                   include=FALSE)
+  } else {
+    out = sampling(mod, 
                  data=c(analysis_data_stan,
                         all_priors[[model_settings$prior[i]]]),
                  iter=model_settings$Niter[i],
@@ -61,6 +91,7 @@ for(i in 1:nrow(model_settings)){
                  seed=i,
                  pars=c('L_Omega','theta_rand','g_controls','tau_controls','g_unk','tau_unk'), # we don't save this as it takes up lots of memory!
                  include=FALSE)
+  }
   
   if (USE_THRESHOLD) {
     save(out, file = paste0('Rout/model_fits_',i,'_',args[1],  "_mITT_", args[2], '_vs_', args[3], '.RData'))# save output
