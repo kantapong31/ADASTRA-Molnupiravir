@@ -1,6 +1,6 @@
 ---
 title: "Generic arm analysis"
-author: "James Watson"
+author: "James Watson and Kantapong Kotchum"
 format: html
 editor: visual
 ---
