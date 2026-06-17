@@ -123,7 +123,7 @@ timeline
 ```
 
 ```{r}
-plot_name <- here("Plots", paste0("timeline.png"))
+plot_name <- here("Plots", paste0(intervention, "_timeline.png"))
 png(plot_name, width = 8, height = 6, units = "in", res = 600)
 print(timeline)
 dev.off()
@@ -192,16 +192,6 @@ base_vl_plot <-  plot_vl_base(adastra_dat, fluType = T)
 base_vl_plot
 ```
 
-```{r}
-if (intervention == 'Unblinded_meta') {
-  # Prepare for temporal random effect
-  quant <- quantile(Baseline_data$Rand_date, seq(0,1,1/nperiod))
-  
-  adastra_dat <- adastra_dat %>% 
-    mutate(period_id = cut(Rand_date, breaks = quant, include.lowest = TRUE, labels = FALSE))
-}
-```
-
 ### For all analyses
 
 ```{r analysis_data}
@@ -242,6 +232,16 @@ tab.ff <- Baseline_data %>%
   kable_classic(full_width = FALSE)
 tab.ff
 # save_kable(tab.ff,file = 'Baseline_characteristics.png')
+```
+
+```{r}
+if (intervention == 'Unblinded_meta') {
+  # Prepare for temporal random effect
+  quant <- quantile(Baseline_data$Rand_date, seq(0,1,1/nperiod))
+  
+  adastra_dat_analysis <- adastra_dat_analysis %>% 
+    mutate(period_id = cut(Rand_date, breaks = quant, include.lowest = TRUE, labels = FALSE))
+}
 ```
 
 ```{r make_baseline_data}
@@ -623,7 +623,22 @@ t12_output = data.frame(t_12_med = 24*log10(.5)/apply(slopes,2,mean),
                         t_12_up = 24*log10(.5)/apply(slopes,2,quantile,.9),
                         t_12_low = 24*log10(.5)/apply(slopes,2,quantile,.1),
                         slope_median = apply(slopes,2,median),
+                        slope_low    = apply(slopes,2,quantile,0.025),
+                        slope_up     = apply(slopes,2,quantile,0.975),
                         ID_stan = analysis_data_stan$id[analysis_data_stan$ind_start])
+
+if(intervention=="Unblinded_meta") {
+  slope_period <- rstan::extract(out, pars = "slope_period")$slope_period
+  t12_output <- t12_output %>%
+    mutate(
+      t_12_period_med = 24 * log10(0.5) / apply(slope_period, 2, median),
+      t_12_period_low = 24 * log10(0.5) / apply(slope_period, 2, quantile, 0.9),
+      t_12_period_up  = 24 * log10(0.5) / apply(slope_period, 2, quantile, 0.1),
+      slope_period_median = apply(slope_period, 2, median),
+      slope_period_low    = apply(slope_period, 2, quantile, 0.025),
+      slope_period_up     = apply(slope_period, 2, quantile, 0.975)
+    )
+}
 t12_output = merge(t12_output, stan_inputs[[model_settings$trt_formulas[main_mod]]]$ID_map, by = 'ID_stan')
 
 Half_life <- t12_output
@@ -639,14 +654,14 @@ Half_life
 
 ```{r}
 # save half life data
-Half_life_dat <- Half_life %>% select(-Trt, -ID_stan)
+Half_life_dat <- Half_life %>% select(-ID_stan)
 Half_life_dat <- Half_life_dat %>%
   mutate(ID = as.character(ID)) %>%
   arrange(ID)
 
 write.csv(
   Half_life_dat,
-  paste0(here(), "/Analysis_Data/Half_life_dat_ITT.csv"),
+  paste0(here(), "/Analysis_Data/", intervention, "_mITT_250_Halflife.csv"),
   row.names = FALSE
 )
 ```
