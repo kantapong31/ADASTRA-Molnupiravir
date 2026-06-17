@@ -1,0 +1,191 @@
+---
+title: "Generic arm analysis"
+author: "James Watson and Kantapong Kotchum"
+format: html
+editor: visual
+---
+
+```{r preambule}
+knitr::opts_chunk$set(cache = T, cache.comments = FALSE,
+                      echo = F, include = TRUE, 
+                      fig.width = 8, fig.height = 8,
+                      fig.pos = 'H',dev = 'png', dpi = 300)
+
+```
+
+```{r setup}
+library(conflicted)
+library(rstan)
+library(tidyverse)
+library(kableExtra)
+library(finalfit)
+library(RColorBrewer)
+library(lubridate)
+library(brms)
+library(ggplot2)
+library(gridExtra)
+library(ggpubr)
+library(scales)
+library(cowplot)
+library(grid)
+library(webshot2)
+library(here)
+library(tictoc)
+library(lme4)
+
+conflicts_prefer(dplyr::filter)
+
+## information on software/hardware used
+version
+sessionInfo()
+
+rstan_options(auto_write = TRUE)
+## parameters for the analysis
+Dmax = 5.5 # Number of days to analyze samples
+RUN_MODELS = T # True if want to run stan models
+add_epoch = F # if using non-concurrent controls
+nperiod <- 10 #10 # for temporal random effects (10 too short)
+
+my_probs = c(0.025, 0.1, .5, .9, .975)
+source('functions.R')
+trt_colors = get_trt_colors()
+```
+
+## *Load data*
+
+*Set up analysis*
+
+```{r}
+library(tidyverse)
+library(lubridate)
+
+halflife_dat <- read_csv("Analysis_Data/Unblinded_meta_mITT_250_Halflife.csv")
+analysis_dat <- read_csv("Analysis_Data/Unblinded_meta_analysis.csv")
+
+# One randomisation date per patient
+rand_dat <- analysis_dat %>%
+  distinct(ID, Rand_date) %>%
+  mutate(Rand_date = as.Date(Rand_date))
+
+# Join randomisation date into half-life / slope summary
+plot_dat <- halflife_dat %>%
+  left_join(rand_dat, by = "ID") %>%
+  filter(Trt == "No Study Drug")
+```
+
+## Viral Clearance Rate
+
+```{r}
+p1 <- ggplot(plot_dat, aes(x = Rand_date, y = slope_median)) +
+  geom_point(alpha = 0.6, size = 2) +
+  geom_errorbar(
+  aes(ymin = slope_low, ymax = slope_up),
+  width = 0,
+  alpha = 0.25,
+  col = "grey40") +
+  geom_smooth(method = "loess", se = TRUE, linewidth = 1) +
+  labs(
+    x = "Randomisation date",
+    y = "Viral clearance rate, log10 copies/mL per day"#,
+    #title = "NSD viral clearance rate over calendar time"
+  ) +
+  theme_bw()
+
+p1
+```
+
+```{r}
+plot_name <- here("Plots", paste0("nsd_viral_clearance_rate.png"))
+png(plot_name, width = 8, height = 6, units = "in", res = 600)
+print(p1)
+dev.off()
+```
+
+```{r}
+p2 <- ggplot(plot_dat, aes(x = Rand_date, y = slope_period_median)) +
+  geom_point(aes(y = slope_median), alpha = 0.4, size = 2) +
+  geom_errorbar(
+    aes(ymin = slope_low, ymax = slope_up),
+    width = 0,
+    alpha = 0.25,
+    col = "grey50"
+  ) +
+  geom_ribbon(
+    aes(ymin = slope_period_low, ymax = slope_period_up),
+    fill = "red",
+    alpha = 0.12
+  ) +
+  geom_line(linewidth = 1.2, col = "red") +
+  labs(
+    x = "Randomisation date",
+    y = "Viral clearance slope, log10 copies/mL per day",
+    #title = "Estimated NSD temporal trend in viral clearance slope"
+  ) +
+  theme_bw()
+
+p2
+```
+
+```{r}
+plot_name <- here("Plots", paste0("nsd_viral_clearance_rate_period.png"))
+png(plot_name, width = 8, height = 6, units = "in", res = 600)
+print(p2)
+dev.off()
+```
+
+## Half-life
+
+```{r}
+ggplot(plot_dat, aes(x = Rand_date, y = t_12_med)) +
+  geom_point(alpha = 0.6, size = 2) +
+  geom_errorbar(
+    aes(ymin = t_12_low, ymax = t_12_up),
+    alpha = 0.25,
+    width = 0
+  ) +
+  geom_smooth(method = "loess", se = TRUE, linewidth = 1) +
+  labs(
+    x = "Randomisation date",
+    y = "Viral half-life (hours)",
+    title = "NSD viral half-life over calendar time"
+  ) +
+  theme_bw()
+```
+
+```{r}
+ggplot(plot_dat, aes(x = Rand_date, y = t_12_period_med)) +
+  geom_point(aes(y = t_12_med), alpha = 0.4, size = 2, col = "grey50") +
+  geom_ribbon(
+    aes(ymin = t_12_period_low, ymax = t_12_period_up),
+    alpha = 0.2, fill="red"
+  ) +
+  geom_line(linewidth = 1.2, col = "red") +
+  labs(
+    x = "Randomisation date",
+    y = "Viral clearance half-life, hours",
+    title = "Estimated NSD temporal trend in viral clearance half-life"
+  ) +
+  theme_bw()
+```
+
+```{r}
+ggplot(plot_dat, aes(x = Rand_date, y = slope_period_median)) +
+  geom_point(aes(y = slope_median), alpha = 0.4, size = 2, col = "grey50") +
+    geom_errorbar(
+    aes(ymin = slope_low, ymax = slope_up),
+    width = 0,
+    alpha = 0.25,
+    col = "grey50"
+  ) +
+  geom_ribbon(
+    aes(ymin = slope_period_low, ymax = slope_period_up),
+    alpha = 0.2
+  ) +
+  geom_line(linewidth = 1.2, col = "red") +
+  labs(
+    x = "Randomisation date",
+    y = "Viral clearance rate, log10 units/day",
+    title = "Estimated NSD temporal trend in viral clearance rate"
+  ) +
+  theme_bw()
+```
