@@ -57,7 +57,7 @@ trt_colors = get_trt_colors()
 
 ```{r load_data}
 intervention = 'Molnupiravir'
-intervention = 'Unblinded_meta' # if doing meta-analysis
+#intervention = 'Unblinded_meta' # if doing meta-analysis
 
 ref_arm = 'No Study Drug' # Success/futility
 #ref_arm = 'Baloxavir' # Non-inferiority
@@ -108,6 +108,17 @@ adastra_dat = adastra_dat %>% group_by(ID) %>%
 
 pop_table = adastra_dat %>% distinct(ID, .keep_all = T) %>% arrange(baseline_vl)
 print(table(Intervention=pop_table$Trt, `mITT population` = pop_table$mITT))
+```
+
+```{r}
+sample_ids <- c("AST-TH01-0313","AST-TH01-0443","AST-TH01-0627","AST-TH01-0628","AST-TH01-0747","AST-TH01-0781")
+
+adastra_check <- adastra_dat %>%
+  filter(ID %in% sample_ids) %>%
+  select(ID, Trt, mITT) %>%
+  distinct(ID, .keep_all = TRUE)
+
+adastra_check
 ```
 
 ```{r}

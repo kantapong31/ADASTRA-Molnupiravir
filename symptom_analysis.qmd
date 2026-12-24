@@ -260,7 +260,7 @@ survplot_sympt <- survminer::ggsurvplot(fit,pval=F,
                                   size = 1.5,
                                   alpha = 0.7,
                                   xlim = c(0,D_max),
-                                risk.table.fontsize = 2,
+                                risk.table.fontsize = if (D_max == 7) 4.5 else 2,
                                 risk.table.breaks = visit_days) 
 lab <- if (p_val < 1e-3) sprintf("p-value = %.0e", p_val) else sprintf("p-value = %.2f", p_val)
 

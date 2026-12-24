@@ -307,7 +307,7 @@ grob2 <- arrangeGrob(survplot_sympt$plot, survplot_sympt$table, ncol = 1, height
 ```
 
 ```{r}
-fname <- paste0(here("Plots", "fever_symptom_surv_plot_28days.pdf"))
+fname <- paste0(here("Plots", "fever_symptom_surv_plot_7days.pdf"))
 
 pdf(fname, width = 13, height = 7)
 print(ggarrange(grob1, grob2, ncol = 2, nrow = 1))
@@ -315,7 +315,7 @@ dev.off()
 ```
 
 ```{r}
-fname <- paste0(here("Plots", "fever_symptom_surv_plot_28days.png"))
+fname <- paste0(here("Plots", "fever_symptom_surv_plot_7days.png"))
 
 png(fname, width = 13, height = 7, unit = 'in', res = 350)
 print(ggarrange(grob1, grob2, ncol = 2, nrow = 1))
